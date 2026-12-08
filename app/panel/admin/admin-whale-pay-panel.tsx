@@ -61,7 +61,7 @@ export function AdminWhalePayPanel() {
     {tab === "settings" ? <Loading loading="skeleton-structure" isLoading={settings.isPending}><div className="flex flex-col gap-3">
       {settings.error ? <div role="alert">{settings.error.message}</div> : null}
       <CustomSwitch label="فعال بودن خرید با وال‌پی" checked={currentSettings.enabled} onChange={enabled => setSettingsDraft({ ...currentSettings, enabled })} />
-      <CustomInput label="راهنمای پرداخت آزمایشی و اطلاعات واریز" value={currentSettings.paymentInstructions} onChange={event => setSettingsDraft({ ...currentSettings, paymentInstructions: event.target.value })} />
+      <CustomInput label="راهنمای پرداخت و اطلاعات واریز" value={currentSettings.paymentInstructions} onChange={event => setSettingsDraft({ ...currentSettings, paymentInstructions: event.target.value })} />
       <div className="text-sm">همه مبالغ تومان هستند. ثبت پیگیری به‌تنهایی تسویه نیست؛ مدیر باید دریافت مبلغ را تأیید کند. پرداخت اولیه تأییدنشده مانع آماده‌سازی و ارسال است.</div>
       <CustomButton disabled={busy || settings.isPending || settings.isError} onClick={() => void save({ action: "settings", ...currentSettings })}>ذخیره تنظیمات</CustomButton>
     </div></Loading> : null}

@@ -99,7 +99,8 @@ export function CustomInput({
       ? hasInputValue(value)
       : hasUncontrolledValue;
   const shouldShowFloatingLabel = Boolean(visibleLabel && (isFocused || hasCurrentValue));
-  const resolvedPlaceholder = shouldShowFloatingLabel ? "" : rest.placeholder;
+  // Label-only fields follow the same empty/focused/filled behavior everywhere.
+  const resolvedPlaceholder = shouldShowFloatingLabel ? "" : (rest.placeholder ?? (labelText || undefined));
   const resolvedHeightProp = height === "" ? undefined : height;
   const resolvedHeight = resolvedHeightProp ?? (multiline ? style?.height ?? "8rem" : undefined);
   const wrapperStyle = {
