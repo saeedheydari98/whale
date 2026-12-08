@@ -1,60 +1,108 @@
+﻿x-app-environment: &app-environment
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/mydb
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+  GMAIL_SMTP_USER: ${GMAIL_SMTP_USER:-}
+  GMAIL_SMTP_APP_PASSWORD: ${GMAIL_SMTP_APP_PASSWORD:-}
+  GMAIL_FROM_NAME: ${GMAIL_FROM_NAME:-Whale}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  CRON_SECRET: ${CRON_SECRET:-}
+
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: my-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: mydb
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mydb"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
-  nextjs-app:
-    build: .
-    container_name: my-nextjs-app
-    ports:
-      - "3000:3000"
+  database:
+    build:
+      context: .
+      target: database
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/mydb
-      - JWT_SECRET=${JWT_SECRET}
-      - GMAIL_SMTP_USER=${GMAIL_SMTP_USER}
-      - GMAIL_SMTP_APP_PASSWORD=${GMAIL_SMTP_APP_PASSWORD}
-      - GMAIL_FROM_NAME=${GMAIL_FROM_NAME:-Whale}
-      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
-      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
-      - VAPID_SUBJECT=${VAPID_SUBJECT}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/mydb
     depends_on:
       postgres:
         condition: service_healthy
 
+  nextjs-app:
+    build:
+      context: .
+      target: runner
+      args:
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "3000:3000"
+    environment: *app-environment
+    depends_on:
+      database:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/openapi').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
   notifications:
+    profiles: [notifications]
     build:
       context: .
       dockerfile: Dockerfile.notifications
     restart: unless-stopped
-    environment:
-      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/mydb
-      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
-      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
-      - VAPID_SUBJECT=${VAPID_SUBJECT}
+    init: true
+    environment: *app-environment
     depends_on:
-      postgres:
-        condition: service_healthy
+      database:
+        condition: service_completed_successfully
 
   storybook:
     build:
       context: .
       dockerfile: Dockerfile.storybook
-    container_name: my-storybook
+    restart: unless-stopped
+    init: true
     ports:
-      - "6006:6006"
+      - "127.0.0.1:6006:6006"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:6006/index.json').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  swagger:
+    build:
+      context: .
+      dockerfile: Dockerfile.swagger
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      NEXT_API_ORIGIN: http://nextjs-app:3000
+      PORT: 3001
+      SWAGGER_STRICT_PORT: "true"
+    depends_on:
+      nextjs-app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/openapi').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   postgres_data:

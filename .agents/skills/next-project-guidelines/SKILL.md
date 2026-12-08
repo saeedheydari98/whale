@@ -88,7 +88,16 @@ All loads follow one pipeline: theme colors → whale until structure → real s
 
 - Use `docker-compose.yaml` for production-style runs.
 - Use `docker-compose.dev.yaml` for development with volumes and automatic source updates.
-- For production-style Docker after code changes, run `npm run build` before `docker compose up --build -d` because the runtime image copies `.next/standalone`.
+- Production Docker builds Next.js and Storybook from source inside multi-stage images; do not require host-built `.next/standalone` or `storybook-static` artifacts. Use `docker compose -f docker-compose.yaml -f docker-compose.dev.yaml` for the development overlay.
+
+## Automatic Docker, Swagger, And Storybook Updates
+
+- For every code change, assess its impact on Docker, Swagger/OpenAPI, and Storybook. Complete any necessary updates in the same task automatically, without waiting for a separate request or confirmation. Leave unaffected files unchanged.
+- **Docker:** When dependencies, build/start commands, runtime versions, environment variables, ports, services, database initialization/migrations, or required assets change, update the affected `Dockerfile*`, Compose files, ignore rules, and setup documentation. Keep production builds self-contained and development mounts/live updates working.
+- **Swagger:** When API paths, methods, authentication, parameters, validation, payloads, response shapes, status codes, or behavior change, update `lib/openapi.ts` and the relevant navigation/examples helpers. Add, update, or remove operations to match the implementation. Preserve clear section/tag grouping and examples for every applicable parameter, request body, and success/error response body, including distinct action variants. Keep examples consistent with API validators; identify genuinely empty responses without inventing bodies.
+- **Storybook:** When shared components, props, variants, visual behavior, providers, or component dependencies change, update or add the affected stories in `stories/design-system` and adjust `.storybook` configuration/mocks when needed. Cover the affected states with local sample data and keep previews independent of the application database.
+- Run `npm run check:openapi` for API documentation/example changes and `npm run build-storybook` for story/configuration or preview-affecting component changes. For Docker changes, validate the applicable Compose configuration and build/test affected images when Docker is available. Apply the normal TypeScript/Next.js validation rules below as well.
+- Before finishing, report relevant companion updates and validation results, including checks blocked by missing tools. Do not silently leave required companion files stale. Automatic file maintenance does not itself authorize deployment or changes to live data.
 
 ## Validation
 

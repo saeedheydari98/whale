@@ -26,6 +26,64 @@ A modern Next.js learning project focused on scalable UI systems, product showca
 
 ## Getting Started
 
+### Docker (complete stack)
+
+Install Docker Engine/Desktop with Compose v2. Create `.env` from `.env.example`
+and set `JWT_SECRET` to a random secret. Set `NEXT_PUBLIC_SITE_URL=http://localhost:3000`
+for local use. No host Node.js, npm install, or prebuilt output is needed:
+
+```bash
+docker compose up --build -d
+docker compose ps
+docker compose logs -f nextjs-app
+```
+
+| Service | Local URL |
+| --- | --- |
+| Application | http://localhost:3000 |
+| Swagger | http://localhost:3001 |
+| Storybook | http://localhost:6006 |
+
+Next.js and Storybook build from source in Linux stages with `npm ci`; production
+services run as unprivileged users. Swagger assets are bundled locally. Documentation
+ports bind to localhost. PostgreSQL is available only on the Compose network and
+stores data in the persistent `postgres_data` volume. Compose uses its own database
+URL; it does not connect to the external `DATABASE_URL` in your host `.env`.
+`POSTGRES_PASSWORD` defaults to `postgres` for local use; use a strong URL-safe value
+for deployment. Changing it does not rotate credentials in an existing volume.
+
+The database job waits for PostgreSQL, initializes a **fresh, empty database** from
+the Prisma schema, and baselines historical migrations (which begin with ALTER
+TABLE rather than initial CREATE TABLE statements). Existing databases run only
+`prisma migrate deploy`. A nonempty database without migration history requires
+an explicit baseline before deployment; the job fails rather than resetting it.
+App and worker startup wait for this job. Back up existing data before migrations.
+Initialization creates schema only; store content is managed through the application.
+
+For source changes and live previews:
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
+```
+
+The development overlay mounts source, isolates Linux node_modules and Next.js
+cache in named volumes, refreshes dependencies at startup, and enables file polling.
+Use the same two `-f` arguments for development `logs`, `stop`, and `down` commands.
+Restart the development services after changing dependencies. Rebuild production
+after changing source or public build variables.
+
+To enable the notification delivery worker, configure all three VAPID values and run:
+
+```bash
+docker compose --profile notifications up --build -d
+```
+
+SMTP credentials are needed for email OTP. Production hosting needs HTTPS and the
+correct `NEXT_PUBLIC_SITE_URL`; secure authentication cookies remain enabled.
+`docker compose down` keeps the database volume. `down -v` deletes it.
+
+### Local Node.js
+
 Install dependencies:
 
 ```bash
@@ -124,7 +182,29 @@ Swagger opens at `http://localhost:3001` and reads the current contract from
 `/api/openapi`. Its API requests are forwarded to Next.js, including request
 bodies and authentication cookies. Use `SWAGGER_PORT` to change the documentation
 port and `NEXT_API_ORIGIN` to point it at another local API server. If the preferred
-port is occupied, use the URL printed by the Swagger process.
+port is occupied, use the URL printed by the Swagger process. Docker uses a strict
+port and fails on a conflict. The application also serves the same UI at `/swagger`.
+If every definition returns `502 Bad Gateway`, check that Next.js is running at
+`NEXT_API_ORIGIN` (default `http://localhost:3000`). If Next.js chose another port,
+set that origin before starting Swagger. Definition-loading errors show the actual
+upstream message directly, without Hide/Show controls. `npm run check:swagger`
+tests the unavailable-upstream case, recovery, and error rendering with local Chrome.
+
+The top dropdown separates Storefront, Authentication & Account, Cart & Checkout,
+Administration, and System & Documentation. Each view has collapsed resource groups,
+a tag filter, stable operation IDs, and alphabetically ordered paths. Each operation
+appears once. `GET /api/openapi?section=admin` exports a section; omit the query for
+the complete contract. Models remain available inside operations without expanding
+the entire schema list. Swagger UI 5.36.0 is served locally, including scripts/styles,
+with no external validator or CDN requests.
+
+Run `npm run check:openapi` to check explicit route coverage, catch-all handler
+matching, schema references, unique operation IDs, and complete section membership.
+It also verifies examples for every documented parameter, request body and response
+body against the contract. Swagger offers named request variants for multi-action
+endpoints. Examples use fictional data: replace record IDs, OTP codes and browser
+push subscriptions with values from your environment before using Try it out.
+Responses without a body are explicitly identified; no payload is invented for them.
 
 The contract covers catalog structure, search and review counts, offset pagination,
 wallet sections, discount rules, checkout quotes, and in-person sales. For paginated
@@ -140,6 +220,8 @@ order status, color quantities, product ratings, empty states, and content loadi
 In the Loading story, toggle `isLoading` to compare the skeleton with the real form.
 
 Run `npm run build-storybook` to generate the static preview in `storybook-static`.
+Storybook and its official addons are pinned to 11.0.3. Docker builds this output
+automatically; the development overlay serves live stories instead.
 
 ## SEO regression checks
 

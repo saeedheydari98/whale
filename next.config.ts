@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["nodemailer", "ws"],
   outputFileTracingIncludes: {
     "/*": ["./node_modules/.prisma/client/**", "./node_modules/@prisma/client/**"],
+    "/swagger-assets/*": ["./node_modules/swagger-ui-dist/*.js", "./node_modules/swagger-ui-dist/*.css"],
   },
   images: {
     formats: ["image/avif", "image/webp"],

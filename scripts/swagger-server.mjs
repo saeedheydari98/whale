@@ -1,3 +1,7 @@
+import { swaggerHtml } from "../lib/swagger-ui.mjs";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -8,60 +12,6 @@ let port = preferredPort;
 const nextOrigin = process.env.NEXT_API_ORIGIN || "http://localhost:3000";
 const openApiUrl = `${nextOrigin.replace(/\/$/, "")}/api/openapi`;
 
-function swaggerHtml() {
-  return `<!doctype html>
-<html lang="fa" dir="rtl">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Swagger API | فروشگاه وال</title>
-    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
-    <style>
-      html,
-      body,
-      #swagger-ui {
-        min-height: 100%;
-      }
-
-      body {
-        margin: 0;
-        background: #f6f8fa;
-      }
-
-      .swagger-ui {
-        direction: ltr;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="swagger-ui"></div>
-    <noscript><div>JavaScript is required to view Swagger UI.</div></noscript>
-    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-    <script>
-      window.addEventListener("load", function () {
-        window.ui = SwaggerUIBundle({
-          url: "/api/openapi",
-          dom_id: "#swagger-ui",
-          deepLinking: true,
-          displayRequestDuration: true,
-          filter: true,
-          docExpansion: "none",
-          persistAuthorization: true,
-          requestInterceptor: function (request) {
-            request.credentials = "include";
-            return request;
-          },
-          presets: [
-            SwaggerUIBundle.presets.apis
-          ],
-          layout: "BaseLayout"
-        });
-      });
-    </script>
-  </body>
-</html>`;
-}
-
 async function proxyApi(request, response, url) {
   try {
     // Keep browser requests and auth cookies on the Swagger origin. The upstream
@@ -70,7 +20,7 @@ async function proxyApi(request, response, url) {
     target.pathname = url.pathname;
     target.search = url.search;
     const headers = new Headers();
-    for (const name of ["accept", "authorization", "content-type", "cookie"]) {
+    for (const name of ["accept", "authorization", "content-type", "cookie", "x-account-id"]) {
       const value = request.headers[name];
       if (typeof value === "string") headers.set(name, value);
     }
@@ -109,7 +59,18 @@ async function proxyApi(request, response, url) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url || "/", `http://${request.headers.host}`);
 
-  if (url.pathname.startsWith("/api/")) {
+  const assets = ['swagger-ui.css', 'swagger-ui-bundle.js', 'swagger-ui-standalone-preset.js'];
+  const asset = url.pathname.replace('/swagger-assets/', '');
+  if (url.pathname.startsWith('/swagger-assets/') && assets.includes(asset)) {
+    try {
+      const root = dirname(createRequire(import.meta.url).resolve('swagger-ui-dist/package.json'));
+      const body = await readFile(join(root, asset));
+      response.writeHead(200, { 'Content-Type': asset.endsWith('.css') ? 'text/css' : 'text/javascript', 'X-Content-Type-Options': 'nosniff' });
+      response.end(body);
+    } catch { response.writeHead(500); response.end('Swagger asset unavailable'); }
+    return;
+  }
+  if (url.pathname.startsWith("/api/") || url.pathname === "/icon") {
     await proxyApi(request, response, url);
     return;
   }
@@ -128,7 +89,7 @@ const server = createServer(async (request, response) => {
 });
 
 server.on("error", (error) => {
-  if (error && error.code === "EADDRINUSE" && port < maxPort) {
+  if (error && error.code === "EADDRINUSE" && process.env.SWAGGER_STRICT_PORT !== "true" && port < maxPort) {
     const nextPort = port + 1;
     console.warn(`Port ${port} is already in use. Trying ${nextPort}...`);
     port = nextPort;

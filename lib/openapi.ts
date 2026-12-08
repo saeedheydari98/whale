@@ -1,3 +1,5 @@
+import { apiSections, operationCategory } from "./openapi-navigation";
+import { withOperationExamples } from "./openapi-examples";
 import {
   EMAIL_PATTERN,
   OTP_CODE_PATTERN,
@@ -27,7 +29,7 @@ const requestBody = (schema: OpenApiObject, description = "JSON payload") => ({
   content: jsonContent(schema),
 });
 
-const successResponse = (data: OpenApiObject, description = "پاسخ موفق") => ({
+const successResponse = (data: OpenApiObject, description = "Successful response") => ({
   description,
   content: jsonContent({
     allOf: [
@@ -257,12 +259,11 @@ const authResultData = {
   required: ["user", "profileComplete"],
 };
 
-export const openApiDocument = {
+const sourceDocument = {
   openapi: "3.0.3",
   info: {
     title: "Whale Store API",
     version: "0.3.0",
-    description: "API فروشگاه وال: کاتالوگ و ساختار صفحه، احراز هویت، سفارش آنلاین و حضوری، کیف پول، تخفیف‌ها و مدیریت فروشگاه. برای فهرست‌های پویا ابتدا تعداد را از مسیر structure دریافت کنید، سپس limit اندازه‌گیری‌شده و offset را به مسیر داده بفرستید.",
   },
   servers: [
     {
@@ -287,6 +288,7 @@ export const openApiDocument = {
   ],
   components: {
     securitySchemes: {
+      cronSecret: { type: "http", scheme: "bearer", description: "CRON_SECRET, at least 32 characters. Separate from user JWT authentication." },
       bearerAuth: {
         type: "http",
         scheme: "bearer",
@@ -304,6 +306,18 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      PushEndpointInput: { type: "object", required: ["endpoint"], properties: { endpoint: { type: "string", format: "uri", maxLength: 2048, description: "HTTPS endpoint on fcm.googleapis.com, updates.push.services.mozilla.com, web.push.apple.com or their subdomains; no credentials or custom port." } } },
+      PushSubscriptionInput: {
+        allOf: [ref("PushEndpointInput"), {
+          type: "object", required: ["keys"], properties: {
+            keys: { type: "object", required: ["p256dh", "auth"], properties: {
+              p256dh: { type: "string", pattern: "^[A-Za-z0-9_-]{87}=?$" },
+              auth: { type: "string", pattern: "^[A-Za-z0-9_-]{22}={0,2}$" },
+            } },
+          },
+        }],
+      },
+      NotificationRuleInput: { type: "object", required: ["name", "title", "body", "audienceType"], description: "selected audiences require at least one userId. UTF-8 encoded title/body/url JSON must not exceed 3500 bytes.", properties: { name: { type: "string", minLength: 1, maxLength: 100 }, title: { type: "string", minLength: 1, maxLength: 100 }, body: { type: "string", minLength: 1, maxLength: 1000 }, url: { type: "string", maxLength: 500, default: "/", description: "Local path starting with a single slash, without backslashes or line breaks." }, audienceType: { type: "string", enum: ["all", "selected", "new_users", "purchase_count", "purchase_amount", "no_purchase"] }, minimumValue: { type: "integer", minimum: 1, maximum: 2000000000, default: 1 }, lookbackDays: { type: "integer", minimum: 1, maximum: 3650, default: 30 }, userIds: { type: "array", maxItems: 1000, items: { type: "integer", minimum: 1 }, default: [] } } },
       CheckoutInput: {
         type: "object",
         properties: {
@@ -747,6 +761,20 @@ export const openApiDocument = {
         },
         required: ["id"],
       },
+      ShowcaseProductsData: {
+        type: "object",
+        description: "Showcase metadata with a paginated products object (not the Showcase products array).",
+        additionalProperties: true,
+        properties: {
+          id: { type: "string" }, type: { type: "string", enum: ["showcase"] },
+          title: { type: "string" }, description: { type: "string" }, imageUrl: { type: "string" },
+          active: { type: "boolean" }, mode: { type: "string", enum: ["manual", "auto"] },
+          autoSort: { type: "string" }, limit: { type: "integer" }, categoryId: { type: "string" },
+          manualProductIds: { type: "array", items: { type: "string" } },
+          sortOrder: { type: "integer" }, placement: { type: "integer" }, products: ref("ProductPage"),
+        },
+        required: ["id", "products"],
+      },
       ShowcaseInput: {
         type: "object",
         properties: {
@@ -1184,7 +1212,7 @@ export const openApiDocument = {
         type: "object",
         properties: {
           user: {
-            oneOf: [
+            anyOf: [
               ref("AppUser"),
               {
                 type: "object",
@@ -1201,6 +1229,27 @@ export const openApiDocument = {
     },
   },
   paths: {
+    "/api/user/notifications": {
+      get: operation({ tags: ["Notifications"], summary: "List inbox notifications or count unread items", operationId: "getUserNotifications", security: authSecurity, parameters: [queryParam("structure", "Presence returns only structure count and unread count."), ...offsetParams], data: { type: "object", additionalProperties: true }, description: "Without structure, returns items, total, unread and nextOffset. limit defaults to 20; offset defaults to 0." }),
+      patch: operation({ tags: ["Notifications"], summary: "Mark notifications as read", operationId: "readNotifications", security: authSecurity, body: { type: "object", properties: { id: { type: "string", minLength: 1 }, ids: { type: "array", minItems: 1, maxItems: 100, items: { type: "string", minLength: 1 } } }, description: "Omit both fields to mark all as read. id takes precedence over ids." }, data: emptyObject }),
+    },
+    "/api/user/push": {
+      get: operation({ tags: ["Notifications"], summary: "Read push configuration and subscription status", operationId: "getPushConfiguration", security: authSecurity, parameters: [queryParam("endpoint", "Browser push endpoint.")], data: { type: "object", properties: { publicKey: { type: "string", nullable: true }, configured: { type: "boolean" }, enabled: { type: "boolean" } } } }),
+      post: operation({ tags: ["Notifications"], summary: "Register a browser push subscription", operationId: "subscribePush", security: authSecurity, parameters: [{ name: "x-account-id", in: "header", required: false, schema: { type: "string" }, description: "Current account ID; a mismatch returns 409." }], body: ref("PushSubscriptionInput"), data: emptyObject, extraResponses: { "409": errorResponse("Account changed"), "503": errorResponse("Push is not configured") } }),
+      delete: operation({ tags: ["Notifications"], summary: "Remove a browser subscription", operationId: "unsubscribePush", security: authSecurity, body: { type: "object", required: ["endpoint"], properties: { endpoint: { type: "string", maxLength: 2048 } } }, data: emptyObject }),
+      patch: operation({ tags: ["Notifications"], summary: "Send a test push to this browser", operationId: "testPush", security: authSecurity, body: ref("PushEndpointInput"), data: { type: "object", properties: { accepted: { type: "boolean" } } }, extraResponses: { "410": errorResponse("Subscription expired"), "502": errorResponse("Push delivery failed"), "503": errorResponse("Push is not configured") } }),
+    },
+    "/api/user/push/live": {
+      get: operation({ tags: ["Notifications"], summary: "Read recent browser delivery feed", operationId: "getLivePush", security: authSecurity, parameters: [{ ...queryParam("endpoint", "Registered HTTPS push endpoint.", { type: "string", format: "uri", maxLength: 2048 }), required: true }, queryParam("cursor", "Previous delivery cursor.", { type: "string", minLength: 1, maxLength: 100 })], description: "Returns enabled, items and cursor. Up to 20 deliveries from the last 24 hours; this is not the inbox pagination endpoint.", data: { type: "object", additionalProperties: true } }),
+    },
+    "/api/admin/notifications": {
+      get: operation({ tags: ["Notifications"], summary: "List notification rules or count them", operationId: "getNotificationRules", security: authSecurity, parameters: [queryParam("structure", "Presence returns only structure count."), ...offsetParams], data: { type: "object", additionalProperties: true } }),
+      post: operation({ tags: ["Notifications"], summary: "Create a notification rule", operationId: "createNotificationRule", security: authSecurity, body: ref("NotificationRuleInput"), data: { type: "object", properties: { rule: { type: "object", additionalProperties: true } } } }),
+      patch: operation({ tags: ["Notifications"], summary: "Run or toggle a notification rule", operationId: "updateNotificationRule", security: authSecurity, body: { type: "object", required: ["id", "action"], properties: { id: { type: "string", minLength: 1 }, action: { type: "string", enum: ["run", "toggle"] }, active: { type: "boolean" } } }, data: { type: "object", additionalProperties: true } }),
+    },
+    "/api/cron/notifications": {
+      get: { tags: ["Notifications"], summary: "Dispatch queued notifications", operationId: "dispatchNotifications", security: [{ cronSecret: [] }], responses: { "200": { description: "Dispatch result (not wrapped in the normal API envelope)", content: jsonContent({ type: "object", additionalProperties: true }) }, "401": { description: "Missing or invalid CRON_SECRET bearer token" }, "503": { description: "Dispatch failed", content: jsonContent({ type: "object", properties: { error: { type: "string" } } }) } } },
+    },
     "/api/cart/quote": {
       post: operation({ tags: ["Cart"], summary: "Preview checkout totals", operationId: "quoteCart", body: ref("CheckoutInput"), data: singleData("quote", "OrderQuote"), security: authSecurity, extraResponses: { "409": errorResponse("Discount already used or insufficient stock/balance"), "410": errorResponse("Discount expired") } }),
     },
@@ -1264,12 +1313,14 @@ export const openApiDocument = {
       get: operation({ tags: ["Catalog"], summary: "Load data for a storefront section", operationId: "getCatalogSection", parameters: [{ ...queryParam("type", "Section type.", { type: "string", enum: ["banner", "brands", "categories"] }), required: true }, { ...queryParam("id", "Section identifier."), required: true }, includeInactiveParam], data: { type: "object", properties: { type: { type: "string" }, banner: nullableRef("Banner"), brands: { type: "array", items: ref("Brand") }, categories: { type: "array", items: ref("Category") } }, required: ["type", "banner", "brands", "categories"] } }),
     },
     "/api/openapi": {
-      get: operation({
-        tags: ["Documentation"],
-        summary: "Get the OpenAPI document",
-        operationId: "getOpenApiDocument",
-        data: emptyObject,
-      }),
+      get: {
+        tags: ["Documentation"], summary: "Get the OpenAPI document", operationId: "getOpenApiDocument",
+        parameters: [queryParam("section", "Filter documentation by audience.", { type: "string", enum: ["all", ...apiSections], default: "all" })],
+        responses: {
+          "200": { description: "Raw OpenAPI 3.0 document", content: jsonContent({ type: "object", additionalProperties: true }) },
+          "400": { description: "Unknown documentation section", content: jsonContent({ type: "object", properties: { error: { type: "string" } } }) },
+        },
+      },
     },
     "/swagger": {
       get: {
@@ -1340,8 +1391,8 @@ export const openApiDocument = {
     "/api/auth/request-otp": {
       post: operation({
         tags: ["Auth"],
-        summary: "ارسال کد ورود شش‌رقمی به ایمیل",
-        description: "شماره موبایل و ایمیل باید معتبر باشند. کد یک دقیقه اعتبار دارد و ارسال مجدد تا ۶۰ ثانیه محدود است.",
+        summary: "Send a six-digit sign-in code by email",
+        description: "A valid phone number and email are required. The code expires after one minute. Requests to resend are limited to once every 60 seconds.",
         operationId: "requestOtp",
         body: ref("OtpRequestInput"),
         data: {
@@ -1350,21 +1401,21 @@ export const openApiDocument = {
             sent: { type: "boolean" },
             retryAfterSeconds: { type: "integer" },
             expiresInSeconds: { type: "integer" },
-            developmentCode: { type: "string", pattern: OTP_CODE_PATTERN.source, description: "فقط خارج از production و وقتی AUTH_OTP_EXPOSE_CODE فعال باشد." },
+            developmentCode: { type: "string", pattern: OTP_CODE_PATTERN.source, description: "Only available outside production when AUTH_OTP_EXPOSE_CODE is enabled." },
           },
           required: ["sent"],
         },
         extraResponses: {
-          "429": errorResponse("ارسال مجدد زودتر از زمان مجاز"),
-          "503": errorResponse("عدم دسترسی به سرویس ارسال ایمیل"),
+          "429": errorResponse("Resend requested before the cooldown expires"),
+          "503": errorResponse("Email delivery service unavailable"),
         },
       }),
     },
     "/api/auth/verify-otp": {
       post: operation({
         tags: ["Auth"],
-        summary: "تأیید کد ورود شش‌رقمی",
-        description: "پس از تأیید، حساب ساخته یا بازیابی می‌شود. مقدار profileComplete مشخص می‌کند کاربر باید پیش از پرداخت پروفایل خود را تکمیل کند یا خیر.",
+        summary: "Verify the six-digit sign-in code",
+        description: "Verification creates or retrieves the account. profileComplete indicates whether the user must complete their profile before checkout.",
         operationId: "verifyOtp",
         body: ref("OtpVerifyInput"),
         data: authResultData,
@@ -1408,7 +1459,7 @@ export const openApiDocument = {
             description: "Server-sent catalog events",
             content: {
               "text/event-stream": {
-                schema: ref("CatalogSyncEvent"),
+                schema: { type: "string", description: "SSE frames with event: catalog and a JSON CatalogSyncEvent on the data line." },
               },
             },
           },
@@ -1533,17 +1584,7 @@ export const openApiDocument = {
         summary: "Get products for a showcase",
         operationId: "getShowcaseProductsAlias",
         parameters: [pathParam("id", "Showcase id or title."), ...productFilterParams],
-        data: {
-          allOf: [
-            ref("Showcase"),
-            {
-              type: "object",
-              properties: {
-                products: ref("ProductPage"),
-              },
-            },
-          ],
-        },
+        data: ref("ShowcaseProductsData"),
       }),
     },
     "/api/showcases/{id}/products": {
@@ -1552,17 +1593,7 @@ export const openApiDocument = {
         summary: "Get products for a showcase",
         operationId: "getShowcaseProducts",
         parameters: [pathParam("id", "Showcase id or title."), ...productFilterParams],
-        data: {
-          allOf: [
-            ref("Showcase"),
-            {
-              type: "object",
-              properties: {
-                products: ref("ProductPage"),
-              },
-            },
-          ],
-        },
+        data: ref("ShowcaseProductsData"),
       }),
     },
     "/api/showcases/{id}/products/search": {
@@ -1571,17 +1602,7 @@ export const openApiDocument = {
         summary: "Search products for a showcase",
         operationId: "searchShowcaseProducts",
         parameters: [pathParam("id", "Showcase id or title."), ...productFilterParams],
-        data: {
-          allOf: [
-            ref("Showcase"),
-            {
-              type: "object",
-              properties: {
-                products: ref("ProductPage"),
-              },
-            },
-          ],
-        },
+        data: ref("ShowcaseProductsData"),
       }),
     },
     "/api/products": {
@@ -1757,7 +1778,7 @@ export const openApiDocument = {
         summary: "Create or upsert a showcase",
         operationId: "upsertShowcase",
         body: {
-          oneOf: [
+          anyOf: [
             ref("ShowcaseInput"),
             {
               type: "object",
@@ -1811,15 +1832,15 @@ export const openApiDocument = {
       }),
       patch: operation({
         tags: ["Cart"],
-        summary: "پرداخت سبد خرید جاری",
-        description: "این مسیر مورد استفاده صفحه سبد خرید است. ورود به حساب و تکمیل پروفایل هر دو الزامی هستند؛ در غیر این صورت پاسخ 401 یا 400 برمی‌گردد.",
+        summary: "Check out the current cart",
+        description: "Used by the cart page. Authentication and a complete profile are required; otherwise the endpoint returns 401 or 400.",
         operationId: "checkoutCurrentCart",
         data: ref("CartSnapshot"),
         security: authSecurity,
         extraResponses: {
-          "400": errorResponse("پروفایل کاربر کامل نیست"),
-          "401": errorResponse("کاربر وارد حساب نشده است"),
-          "409": errorResponse("رنگ یا موجودی کالا تغییر کرده است"),
+          "400": errorResponse("User profile is incomplete"),
+          "401": errorResponse("User is not signed in"),
+          "409": errorResponse("Product color or stock availability has changed"),
         },
       }),
       delete: operation({
@@ -1887,8 +1908,8 @@ export const openApiDocument = {
     "/api/cart/checkout": {
       post: operation({
         tags: ["Cart"],
-        summary: "پرداخت جایگزین سبد احراز هویت‌شده",
-        description: "مسیر جایگزین پرداخت برای کلاینت‌هایی که مستقیماً با سبد حساب کاربری کار می‌کنند.",
+        summary: "Check out the authenticated account cart",
+        description: "Alternative checkout endpoint for clients working directly with the account cart.",
         operationId: "checkoutCart",
         body: ref("CheckoutInput"),
         data: ref("CheckoutData"),
@@ -1918,7 +1939,7 @@ export const openApiDocument = {
         summary: "Save legacy profile",
         operationId: "saveLegacyProfile",
         body: {
-          oneOf: [
+          anyOf: [
             ref("CustomerProfileInput"),
             {
               type: "object",
@@ -2517,3 +2538,33 @@ export const openApiDocument = {
     },
   },
 } satisfies OpenApiObject;
+
+// One tag per operation prevents duplicate endpoints across collapsed groups.
+type DocumentOperation = Record<string, unknown> & { tags: string[]; "x-section": string };
+const groupedPaths: Record<string, Record<string, DocumentOperation>> = {};
+const sectionTags = new Map<string, Set<string>>(apiSections.map(section => [section, new Set<string>()]));
+for (const [path, methods] of Object.entries(sourceDocument.paths)) {
+  groupedPaths[path] = {};
+  for (const [method, definition] of Object.entries(methods)) {
+    const { section, tag } = operationCategory(path, method);
+    const name = section[0].toUpperCase() + section.slice(1) + " / " + tag;
+    sectionTags.get(section)!.add(name);
+    groupedPaths[path][method] = { ...withOperationExamples(definition, sourceDocument.components.schemas), tags: [name], "x-section": section };
+  }
+}
+export const openApiDocument = {
+  ...sourceDocument,
+  tags: apiSections.flatMap(section => [...sectionTags.get(section)!].sort().map(name => ({ name, description: name.split(" / ")[1] + " endpoints." }))),
+  paths: groupedPaths,
+};
+
+export function getOpenApiDocument(section = "all") {
+  if (section === "all") return openApiDocument;
+  if (!apiSections.some(value => value === section)) return null;
+  const paths = Object.fromEntries(Object.entries(groupedPaths).flatMap(([path, methods]) => {
+    const selected = Object.fromEntries(Object.entries(methods).filter(([, operation]) => operation["x-section"] === section));
+    return Object.keys(selected).length ? [[path, selected]] : [];
+  }));
+  const tags = openApiDocument.tags.filter(tag => sectionTags.get(section)!.has(tag.name));
+  return { ...openApiDocument, info: { ...openApiDocument.info, title: "Whale API - " + section }, tags, paths };
+}

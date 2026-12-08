@@ -20,6 +20,10 @@ function createPrismaClient() {
   const connectionString = runtimeEnv("DATABASE_URL");
   if (!connectionString) throw new Error("DATABASE_URL is not configured.");
 
+  if (!new URL(connectionString).hostname.endsWith(".neon.tech")) {
+    return new PrismaClient();
+  }
+
   neonConfig.webSocketConstructor = typeof globalThis.WebSocket === "function" ? globalThis.WebSocket : WebSocket;
   neonConfig.poolQueryViaFetch = true;
   const pool = new Pool({ connectionString });
