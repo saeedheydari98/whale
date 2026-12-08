@@ -111,7 +111,7 @@ export async function runDiscountRules(options?: { userIds?: number[] }) {
       id: true,
       createdAt: true,
       orders: {
-        where: { createdAt: { gte: oldestOrderDate } },
+        where: { createdAt: { gte: oldestOrderDate }, status: "paid" },
         select: { total: true, subtotal: true, discountAmount: true, createdAt: true },
       },
       discountCodes: { where: { ruleId: { not: null } }, select: { ruleId: true } },

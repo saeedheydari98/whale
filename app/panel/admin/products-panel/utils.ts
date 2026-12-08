@@ -83,6 +83,7 @@ export function normalizeProduct(item: Partial<ProductForm>, index: number): Pro
     isActive: item.isActive !== false && item.active !== false,
     isFeatured: item.isFeatured === true,
     isAvailable: item.isAvailable !== false,
+    whalePayEligible: item.whalePayEligible !== false,
     stockQuantity,
     stockStatus: String(item.stockStatus ?? (stockQuantity > 0 ? "in_stock" : "out_of_stock")),
     minOrder: Number.isFinite(Number(item.minOrder)) ? Math.max(1, Math.round(Number(item.minOrder))) : 1,

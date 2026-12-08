@@ -2,6 +2,8 @@ export const apiSections = ["storefront", "account", "checkout", "admin", "syste
 type Section = typeof apiSections[number];
 
 export function operationCategory(path: string, method: string): { section: Section; tag: string } {
+  if (path === "/api/whale-pay") return { section: "account", tag: "Whale Pay & installments" };
+  if (path === "/api/admin/whale-pay") return { section: "admin", tag: "Whale Pay & credit rules" };
   if (path.startsWith("/api/auth/")) return { section: "account", tag: "Authentication" };
   if (path.startsWith("/api/cron/")) return { section: "system", tag: "Scheduled jobs" };
   if (path === "/api/openapi" || path === "/swagger") return { section: "system", tag: "Documentation" };

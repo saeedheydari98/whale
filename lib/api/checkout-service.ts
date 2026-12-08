@@ -1,4 +1,6 @@
 import { Prisma } from "@prisma/client";
+import { quoteWhalePay, reserveWhalePay, whalePayTransaction } from "./whale-pay-service";
+import type { WhalePayQuote } from "@/lib/whale-pay";
 import { prisma } from "@/lib/prisma";
 import { EMAIL_PATTERN, PERSIAN_NAME_PATTERN, PHONE_PATTERN } from "@/lib/validation-patterns";
 import { runDiscountRules } from "@/lib/api/discount-service";
@@ -30,9 +32,13 @@ type CheckoutRequest = {
   userId: number;
   shippingMethod: ShippingMethod;
   discountCode?: string;
+  whalePayPlanId?: string;
+  whalePayConfirmation?: string;
+  requestKey?: string;
 };
 
 export type CheckoutQuote = {
+  whalePay?: WhalePayQuote;
   subtotal: number;
   discountAmount: number;
   walletAmount: number;
@@ -101,7 +107,7 @@ async function buildCheckoutPlan(db: CheckoutDatabase, input: CheckoutRequest) {
     quantity: item.quantity,
   }));
 
-  const { subtotal, updates: productUpdates } = await buildProductStockUpdates(db, lines);
+  const { subtotal, updates: productUpdates, lines: resolvedLines } = await buildProductStockUpdates(db, lines);
 
   const discountType = discount?.type === "free_shipping" ? "free_shipping" : discount ? "percentage" : null;
   if (discountType === "free_shipping" && input.shippingMethod !== "post") {
@@ -119,12 +125,17 @@ async function buildCheckoutPlan(db: CheckoutDatabase, input: CheckoutRequest) {
     postalShippingFee: settings.postalShippingFee,
   });
 
+  const whalePay = input.whalePayPlanId ? await quoteWhalePay(db, {
+    userId: input.userId, planId: input.whalePayPlanId, lines: resolvedLines, subtotal, ...totals,
+  }) : undefined;
+  if (whalePay) totals.cashbackEarned = 0;
   return {
     cart,
     discount,
-    lines,
+    lines: resolvedLines,
     productUpdates,
     quote: {
+      ...(whalePay ? { whalePay } : {}),
       subtotal,
       discountAmount: totals.discountAmount,
       walletAmount: totals.walletAmount,
@@ -147,9 +158,18 @@ export async function quoteCheckout(input: CheckoutRequest) {
 }
 
 export async function completeCheckout(input: CheckoutRequest) {
-  const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+  const result = await whalePayTransaction(async (tx: Prisma.TransactionClient) => {
+    if (input.whalePayPlanId && !input.requestKey) throw new CheckoutError("شناسه درخواست لازم است.", 422);
+    if (input.whalePayPlanId && input.requestKey) {
+      const previous = await tx.whalePayContract.findUnique({ where: { userId_requestKey: { userId: input.userId, requestKey: input.requestKey } } });
+      if (previous) {
+        if ((previous.planSnapshot as unknown as WhalePayQuote).confirmationToken !== input.whalePayConfirmation) throw new CheckoutError("شناسه درخواست متعلق به خرید دیگری است.", 409);
+        return { orderId: previous.orderId, contractId: previous.id };
+      }
+    }
     const plan = await buildCheckoutPlan(tx, input);
     const { cart, discount, lines, productUpdates, quote } = plan;
+    if (quote.whalePay && quote.whalePay.confirmationToken !== input.whalePayConfirmation) throw new CheckoutError("مبلغ یا شرایط تغییر کرده است؛ پیش‌نمایش اقساط را دوباره دریافت کنید.", 409);
 
     if (discount) await claimDiscountCode(tx, discount, input.userId);
 
@@ -173,6 +193,7 @@ export async function completeCheckout(input: CheckoutRequest) {
       lines,
     });
 
+    const contract = quote.whalePay ? await reserveWhalePay(tx, { userId: input.userId, orderId: order.id, requestKey: input.requestKey!, quote: quote.whalePay }) : null;
     await createWalletTransactions(tx, [
       ...(quote.walletAmount > 0 ? [{ userId: input.userId, orderId: order.id, amount: -quote.walletAmount, type: "purchase" }] : []),
       ...(quote.cashbackEarned > 0 ? [{ userId: input.userId, orderId: order.id, amount: quote.cashbackEarned, type: "cashback" }] : []),
@@ -185,8 +206,8 @@ export async function completeCheckout(input: CheckoutRequest) {
       data: { status: `checked_out:${order.id}` },
     });
 
-    return { orderId: order.id, quote };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15_000 });
+    return { orderId: order.id, quote, contractId: contract?.id ?? null };
+  });
   await runDiscountRules({ userIds: [input.userId] }).catch((error) => {
     console.error("Checkout discount rule evaluation error:", error);
   });

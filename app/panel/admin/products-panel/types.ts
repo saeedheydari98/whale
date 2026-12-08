@@ -23,6 +23,7 @@ export type ProductForm = {
   isActive: boolean;
   isFeatured: boolean;
   isAvailable: boolean;
+  whalePayEligible: boolean;
   stockQuantity: number;
   stockStatus: string;
   minOrder: number;

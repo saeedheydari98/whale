@@ -15,7 +15,7 @@ import { CustomEmptyState } from "@/app/design-system/components/ui/empty-state"
 import { ImagePreview } from "@/app/design-system/components/ui/image-preview";
 import { AppImage } from "@/app/design-system/components/ui/app-image";
 import { CustomModal } from "@/app/design-system/components/ui/modal";
-import { OrderStatusTag, OrderStatusTimeline } from "@/app/design-system/components/ui/order-status";
+import { OrderPaymentStatus, OrderStatusTag, OrderStatusTimeline } from "@/app/design-system/components/ui/order-status";
 import { CustomTabs, type CustomTabItem } from "@/app/design-system/components/ui/tabs";
 import { clearCachedAuthUser } from "@/lib/auth-client";
 import { clearCachedAppUser } from "@/lib/app-user-client";
@@ -29,6 +29,7 @@ import { useTransientAppMessage } from "@/app/design-system/components/feedback/
 import { clearUserProfile } from "@/lib/user-profile";
 import { UserProfilePanel } from "./user-profile-panel";
 import { UserDiscountsPanel } from "./user-discounts-panel";
+import { UserWhalePayPanel } from "./user-whale-pay-panel";
 import { UserWalletPanel } from "./user-wallet-panel";
 import Loading, { DynamicLoadingCollection, startRouteLoading, useStructureRouteLoading } from "@/app/design-system/components/loading/loading";
 import { getUserPanelStructure, markUserDiscountsSeen, USER_STRUCTURE_URL } from "@/lib/user-structure";
@@ -54,6 +55,7 @@ type UserOrder = {
   discountAmount?: string;
   walletAmount?: string;
   cashbackEarned?: string;
+  status?: string;
   fulfillmentStatus?: string | null;
   trackingCode?: string | null;
   shippedAt?: string | null;
@@ -116,7 +118,7 @@ function UserOrdersPanel({ totalCount }: { totalCount?: number }) {
         {selectedOrder ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <OrderStatusTag status={selectedOrder.fulfillmentStatus} />
+              <OrderStatusTag status={selectedOrder.fulfillmentStatus} /><OrderPaymentStatus status={selectedOrder.status} />
               <span className="text-xs text-secondary-text">ثبت سفارش: {formatPersianDate(selectedOrder.createdAt)}</span>
             </div>
             <OrderStatusTimeline status={selectedOrder.fulfillmentStatus} history={selectedOrder.statusHistory} createdAt={selectedOrder.createdAt} />
@@ -142,7 +144,7 @@ function UserOrderCard({ order, onSelect, onPreview }: {
           <span className="text-[10px] leading-none text-secondary-text">{formatPersianDate(order.createdAt)}</span>
         </div>
         <div className="max-w-1/2 shrink-0 overflow-hidden">
-          <OrderStatusTag status={order.fulfillmentStatus} />
+          <OrderStatusTag status={order.fulfillmentStatus} /><OrderPaymentStatus status={order.status} />
         </div>
       </div>
 
@@ -192,7 +194,8 @@ export default function UserPanelPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: appUserData } = useAppUser();
-  const [activeTab, setActiveTab] = useState<"profile" | "orders" | "discounts" | "wallet" | "notifications">("profile");
+  const [activeTab, setActiveTab] = useState<"whalePay" | "profile" | "orders" | "discounts" | "wallet" | "notifications">("profile");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "whalePay") setActiveTab("whalePay"); }, []);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const isLoggedIn = Boolean(appUserData?.user);
@@ -227,6 +230,7 @@ export default function UserPanelPage() {
     { id: "orders", label: "سفارش ها", icon: <IoReceiptOutline /> },
     { id: "notifications", label: "اعلان‌ها", icon: <IoNotificationsOutline />, badge: structure?.unreadNotifications },
     { id: "discounts", label: "تخفیف‌ها", icon: <IoTicketOutline />, badge: structure?.unseenDiscounts },
+    { id: "whalePay", label: "وال‌پی", icon: <IoWalletOutline /> },
     { id: "wallet", label: "کیف پول", icon: <IoWalletOutline /> },
   ];
 
@@ -285,6 +289,7 @@ export default function UserPanelPage() {
         {activeTab === "orders" ? <UserOrdersPanel totalCount={isLoggedIn ? structure?.orders : 0} /> : null}
         {activeTab === "notifications" ? <NotificationsPanel unreadCount={structure?.unreadNotifications} /> : null}
         {activeTab === "discounts" ? <UserDiscountsPanel totalCount={isLoggedIn ? structure?.discounts : 0} /> : null}
+        {activeTab === "whalePay" && isLoggedIn ? <UserWhalePayPanel /> : null}
         {activeTab === "wallet" ? <UserWalletPanel totalCount={isLoggedIn ? structure?.walletTransactions : 0} /> : null}
       </div>
     </main>

@@ -12,6 +12,7 @@ A modern Next.js learning project focused on scalable UI systems, product showca
 * Storybook for isolated component development
 * Prisma ORM with PostgreSQL
 * REST API routes
+* Whale Pay: configurable installment plans, manual/rule-based credit and payment review. See [the development walkthrough](docs/whale-pay.md).
 
 ## Tech Stack
 

@@ -16,7 +16,7 @@ const loadingTransaction: WalletTransaction = { id: "loading", amount: 0, type: 
 function WalletTransactionRow({ transaction }: { transaction: WalletTransaction }) {
   return <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-primary-border pb-2">
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
-      <span className="text-sm font-semibold">{transaction.type === "cashback" ? "بازگشت وجه خرید" : "استفاده در خرید"}</span>
+      <span className="text-sm font-semibold">{transaction.type === "whale_pay_refund" ? "بازگشت وجه لغو وال‌پی" : transaction.type === "cashback" ? "بازگشت وجه خرید" : "استفاده در خرید"}</span>
       <span className="text-xs tabular-nums text-secondary-text">{formatPersianDate(transaction.createdAt)}</span>
     </div>
     <span className={`text-sm font-bold ${transaction.amount >= 0 ? "text-success-text" : "text-danger-text-nomode"}`}>

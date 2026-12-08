@@ -1,6 +1,7 @@
 import { SUPERADMIN_PHONE } from "@/lib/auth-constants";
 
 export const ADMIN_SECTIONS = {
+  whalePay: "وال‌پی",
   theme: "ظاهر", products: "محصولات", orders: "سفارش‌ها", users: "کاربران",
   notifications: "اعلان‌ها", discounts: "تخفیف‌ها", banners: "بنرها",
   showcases: "ویترین‌ها", categories: "دسته‌بندی‌ها", brands: "برندها", storefront: "چیدمان",
@@ -27,10 +28,11 @@ export function canAccessAdminApi(user: PermissionUser, url: URL, method: string
   if (isSuperadmin(user)) return true;
   if (user.role !== "admin") return false;
   const path = url.pathname.replace(/\/$/, "");
+  if (path.startsWith("/api/admin/whale-pay")) return hasAdminPermission(user, "whalePay");
   if (path === "/api/admin/catalog/structure") return method === "GET";
   if (["/api/theme", "/api/theme/admin", "/api/admin/theme"].includes(path)) return hasAdminPermission(user, "theme");
   if (/^\/api\/products\/[^/]+$/.test(path)) return hasAdminPermission(user, "products");
-  if (method === "GET" && url.searchParams.get("picker") === "1" && (path === "/api/admin/users" || (path === "/api/admin/collections/structure" && url.searchParams.get("collection") === "users"))) return ["users", "discounts", "notifications"].some(key => hasAdminPermission(user, key));
+  if (method === "GET" && url.searchParams.get("picker") === "1" && (path === "/api/admin/users" || (path === "/api/admin/collections/structure" && url.searchParams.get("collection") === "users"))) return ["users", "discounts", "notifications", "whalePay"].some(key => hasAdminPermission(user, key));
   if (path === "/api/admin/collections/structure") return hasAdminPermission(user, url.searchParams.get("collection") ?? "");
   if (/^\/api\/admin\/users\/[^/]+\/discount$/.test(path)) return hasAdminPermission(user, "discounts");
   const parts = path.split("/").filter(Boolean);

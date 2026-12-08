@@ -1,4 +1,6 @@
 "use client";
+import { WhalePayPlanPicker } from "@/app/panel/whale-pay-shared";
+import { WhalePaySummary } from "@/app/design-system/components/commerce/whale-pay";
 
 import { collectionCardClasses } from "@/app/design-system/variants/collection-card.variant";
 
@@ -52,6 +54,7 @@ export type AdminInPersonCustomer = {
 };
 
 type InPersonQuote = {
+  whalePay?: import("@/lib/whale-pay").WhalePayQuote;
   subtotal: number;
   discountAmount: number;
   walletAmount: number;
@@ -216,6 +219,8 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
   const [newCustomer, setNewCustomer] = useState<NewCustomerForm>({ firstName: "", lastName: "", phone: "", email: "", address: "" });
   const [lines, setLines] = useState<InPersonLine[]>([]);
   const [discountCode, setDiscountCode] = useState("");
+  const [whalePayPlanId, setWhalePayPlanId] = useState<string>();
+  const requestKey = useRef(crypto.randomUUID());
   const [useWallet, setUseWallet] = useState(false);
   const [quote, setQuote] = useState<InPersonQuoteState | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -309,9 +314,9 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
   const quoteInputKey = useMemo(() => JSON.stringify({
     ...customerPayload,
     discountCode: discountCode.trim() || undefined,
-    useWallet,
+    useWallet, whalePayPlanId, requestKey: requestKey.current,
     lines: payloadLines,
-  }), [customerPayload, discountCode, payloadLines, useWallet]);
+  }), [customerPayload, discountCode, payloadLines, useWallet, whalePayPlanId]);
   const activeQuote = quote?.inputKey === quoteInputKey ? quote.value : null;
   const quoteEligible = payloadLines.length > 0 && (customerMode !== "new" || newCustomerReady);
   const quoteDataLoading = quoteEligible
@@ -342,7 +347,7 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
         body: JSON.stringify({
           ...customerPayload,
           discountCode: discountCode.trim() || undefined,
-          useWallet,
+          useWallet, whalePayPlanId, requestKey: requestKey.current,
           lines: payloadLines,
         }),
       });
@@ -363,7 +368,7 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
     } finally {
       if (requestId === quoteRequestId.current) setQuoteLoading(false);
     }
-  }, [customerPayload, discountCode, newCustomerReady, customerMode, payloadLines, quoteInputKey, useWallet]);
+  }, [customerPayload, discountCode, newCustomerReady, customerMode, payloadLines, quoteInputKey, useWallet, whalePayPlanId]);
 
   useEffect(() => {
     if (!paymentOpen) return;
@@ -389,8 +394,9 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
         body: JSON.stringify({
           ...customerPayload,
           discountCode: discountCode.trim() || undefined,
-          useWallet,
+          useWallet, whalePayPlanId, requestKey: requestKey.current,
           lines: payloadLines,
+          whalePayConfirmation: activeQuote?.whalePay?.confirmationToken,
         }),
       });
       const data = await response.json().catch(() => null) as { ok?: boolean; showMessage?: string; data?: { order?: { orderId?: string } } } | null;
@@ -720,6 +726,9 @@ export function AdminInPersonOrderForm({ productsCount, usersCount, onCreated, o
         open={paymentOpen}
         onOpenChange={setPaymentOpen}
       >
+        <WhalePayPlanPicker value={whalePayPlanId} onChange={setWhalePayPlanId} />
+        {activeQuote?.whalePay ? <WhalePaySummary quote={activeQuote.whalePay} /> : null}
+
         <div className="flex flex-wrap items-end gap-2">
           <CustomInput
             value={discountCode}

@@ -1,5 +1,6 @@
 import { apiSections, operationCategory } from "./openapi-navigation";
 import { withOperationExamples } from "./openapi-examples";
+import { whalePaySchemas, whalePayCheckoutProperties, whalePayReadData, whalePayAdminExamples } from "./openapi-whale-pay";
 import {
   EMAIL_PATTERN,
   OTP_CODE_PATTERN,
@@ -306,6 +307,7 @@ const sourceDocument = {
       },
     },
     schemas: {
+      ...whalePaySchemas,
       PushEndpointInput: { type: "object", required: ["endpoint"], properties: { endpoint: { type: "string", format: "uri", maxLength: 2048, description: "HTTPS endpoint on fcm.googleapis.com, updates.push.services.mozilla.com, web.push.apple.com or their subdomains; no credentials or custom port." } } },
       PushSubscriptionInput: {
         allOf: [ref("PushEndpointInput"), {
@@ -321,6 +323,7 @@ const sourceDocument = {
       CheckoutInput: {
         type: "object",
         properties: {
+          ...whalePayCheckoutProperties,
           shippingMethod: { type: "string", enum: ["post", "pickup"], default: "pickup" },
           discountCode: { type: "string", description: "Optional personal discount code." },
         },
@@ -328,6 +331,7 @@ const sourceDocument = {
       OrderQuote: {
         type: "object",
         properties: {
+          whalePay: ref("WhalePayQuote"),
           subtotal: { type: "number" }, discountAmount: { type: "number" }, walletAmount: { type: "number" },
           shippingAmount: { type: "number" }, total: { type: "number" }, cashbackEarned: { type: "number" },
           cashbackPercent: { type: "number" }, walletBalance: { type: "number" },
@@ -353,6 +357,7 @@ const sourceDocument = {
         type: "object",
         description: "Each productId may appear only once. Omit customerUserId and newCustomer for a walk-in sale. Product prices and stock are checked on the server.",
         properties: {
+          ...whalePayCheckoutProperties,
           customerUserId: { type: "integer", minimum: 1, nullable: true },
           newCustomer: nullableRef("InPersonCustomer"),
           discountCode: { type: "string" }, useWallet: { type: "boolean", default: false },
@@ -391,7 +396,7 @@ const sourceDocument = {
       },
       DiscountRuleInput: {
         type: "object",
-        description: "percent is required for percentage discounts; minimumValue must be positive except for new_users.",
+        description: "percent is required for percentage discounts; minimumValue must be positive except for new_users. Purchase audiences count fully paid, non-cancelled orders; Whale Pay purchases qualify after full settlement.",
         properties: {
           name: { type: "string", minLength: 1 }, audienceType: { type: "string", enum: ["new_users", "purchase_count", "purchase_amount"] },
           minimumValue: { type: "integer", minimum: 1 }, lookbackDays: { type: "integer", minimum: 1, maximum: 3650 },
@@ -580,6 +585,7 @@ const sourceDocument = {
         type: "object",
         additionalProperties: true,
         properties: {
+          whalePayEligible: { type: "boolean", description: "False excludes this product from every Whale Pay plan." },
           id: { type: "integer" },
           showcaseId: { type: "string", nullable: true },
           showcaseIds: { type: "array", items: { type: "string" } },
@@ -618,6 +624,7 @@ const sourceDocument = {
       ProductInput: {
         type: "object",
         properties: {
+          whalePayEligible: { type: "boolean", default: true },
           showcaseId: { type: "string", nullable: true },
           showcaseIds: { type: "array", items: { type: "string" } },
           title: { type: "string", minLength: 1 },
@@ -1021,8 +1028,8 @@ const sourceDocument = {
       },
       OrderCreated: {
         type: "object",
-        properties: { orderId: { type: "string" }, quote: ref("OrderQuote"), customerId: { type: "integer", nullable: true, description: "Present on in-person sale results." } },
-        required: ["orderId", "quote"],
+        properties: { orderId: { type: "string" }, contractId: { type: "string", nullable: true }, quote: ref("OrderQuote"), customerId: { type: "integer", nullable: true, description: "Present on in-person sale results." } },
+        required: ["orderId"],
       },
       Order: {
         type: "object",
@@ -1229,6 +1236,22 @@ const sourceDocument = {
     },
   },
   paths: {
+    "/api/whale-pay": {
+      get: operation({ tags: ["Whale Pay"], summary: "Read credit, plans or installments", operationId: "getWhalePay", security: authSecurity,
+        description: "All money is in toman. Fetch scope=structure first, then use measured limit and offset. Account is always scoped to the authenticated user. Repayments remain available when new credit purchases are disabled.",
+        parameters: [queryParam("scope", "Response scope", { type: "string", enum: ["account", "structure", "plans", "installments"], default: "account" }), queryParam("collection", "Optional structure count selector", { type: "string", enum: ["plans", "installments"] }), ...offsetParams], data: whalePayReadData(false) }),
+      post: operation({ tags: ["Whale Pay"], summary: "Submit an installment payment reference for review", operationId: "submitWhalePayPayment", security: authSecurity, body: ref("WhalePayPaymentInput"), data: singleData("payment", "WhalePayPayment"), extraResponses: { "409": errorResponse("Duplicate reference, settled or cancelled installment, or pending payment") } }),
+    },
+    "/api/admin/whale-pay": {
+      get: operation({ tags: ["Whale Pay"], summary: "Read Whale Pay settings, rules, payments and contracts", operationId: "getAdminWhalePay", security: authSecurity,
+        description: "Requires whalePay admin permission. Read scope=structure before paginated lists. Credit rules apply lazily and use only fully paid, non-cancelled purchases.",
+        parameters: [queryParam("scope", "Response scope", { type: "string", enum: ["settings", "account", "structure", "plans", "rules", "payments", "contracts", "ledger", "products"], default: "settings" }), queryParam("collection", "Optional structure count selector", { type: "string", enum: ["plans", "rules", "payments", "contracts", "ledger", "products"] }), queryParam("userId", "Required for scope=account", { type: "integer", minimum: 1 }), ...offsetParams], data: whalePayReadData(true) }),
+      post: { ...operation({ tags: ["Whale Pay"], summary: "Configure credit, review payments or cancel a contract", operationId: "mutateWhalePay", security: authSecurity, body: ref("WhalePayAdminInput"),
+        description: "Actions: settings, plan, rule, credit, review, cancel. Credit sets a limit, not a balance top-up; add sums with rules, override replaces them. Approval releases paid principal once. Cancellation before shipment releases unpaid principal and refunds confirmed payments and consumed wallet funds to the wallet. No automatic interest, penalty or cashback is applied. Existing contracts retain their original terms.",
+        data: { anyOf: [singleData("settings", "WhalePaySettings"), singleData("plan", "WhalePayPlan"), singleData("rule", "WhalePayRule"), singleData("account", "WhalePayAccount"), singleData("payment", "WhalePayPayment"), singleData("contract", "WhalePayContract")] }, extraResponses: { "409": errorResponse("Conflicting payment, request key or contract state") } }),
+        requestBody: { required: true, content: { "application/json": { schema: ref("WhalePayAdminInput"), examples: whalePayAdminExamples } } },
+      },
+    },
     "/api/user/notifications": {
       get: operation({ tags: ["Notifications"], summary: "List inbox notifications or count unread items", operationId: "getUserNotifications", security: authSecurity, parameters: [queryParam("structure", "Presence returns only structure count and unread count."), ...offsetParams], data: { type: "object", additionalProperties: true }, description: "Without structure, returns items, total, unread and nextOffset. limit defaults to 20; offset defaults to 0." }),
       patch: operation({ tags: ["Notifications"], summary: "Mark notifications as read", operationId: "readNotifications", security: authSecurity, body: { type: "object", properties: { id: { type: "string", minLength: 1 }, ids: { type: "array", minItems: 1, maxItems: 100, items: { type: "string", minLength: 1 } } }, description: "Omit both fields to mark all as read. id takes precedence over ids." }, data: emptyObject }),

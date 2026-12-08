@@ -1,5 +1,38 @@
 import { z } from "zod";
 
+const whalePayMoney = z.number().int().min(0).max(2_000_000_000);
+export const whalePayCheckoutFields = {
+  whalePayConfirmation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  whalePayPlanId: z.string().min(1).max(100).optional(),
+  requestKey: z.string().uuid().optional(),
+};
+export const whalePayCheckoutSchema = z.object({
+  shippingMethod: z.enum(["pickup", "post"]).default("pickup"),
+  discountCode: z.string().max(100).optional(),
+  ...whalePayCheckoutFields,
+}).refine(value => !value.whalePayPlanId || !!value.requestKey, { message: "A requestKey is required for Whale Pay", path: ["requestKey"] });
+export const whalePayPlanSchema = z.object({
+  id: z.string().max(100).optional(), name: z.string().trim().min(1).max(100), active: z.boolean(),
+  allProducts: z.boolean(), productIds: z.array(z.number().int().positive()).max(1000),
+  installmentCount: z.number().int().min(1).max(36), firstPaymentAtCheckout: z.boolean(),
+  intervalDays: z.number().int().min(1).max(365), dueDay: z.number().int().min(1).max(31).nullable(),
+  minimumAmount: whalePayMoney, maximumAmount: whalePayMoney,
+}).refine(value => value.maximumAmount >= value.minimumAmount && value.maximumAmount >= value.installmentCount && (value.allProducts || value.productIds.length > 0), { message: "Invalid amount range or product selection" });
+export const whalePayRuleSchema = z.object({
+  id: z.string().max(100).optional(), name: z.string().trim().min(1).max(100), active: z.boolean(),
+  baseCredit: whalePayMoney, purchaseCountStep: z.number().int().min(1).max(1_000_000), creditPerCountStep: whalePayMoney,
+  purchaseAmountStep: whalePayMoney.refine(value => value > 0), creditPerAmountStep: whalePayMoney, maximumCredit: whalePayMoney,
+});
+export const whalePayAdminSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("settings"), enabled: z.boolean(), paymentInstructions: z.string().trim().max(2000) }),
+  z.object({ action: z.literal("plan"), plan: whalePayPlanSchema }),
+  z.object({ action: z.literal("rule"), rule: whalePayRuleSchema }),
+  z.object({ action: z.literal("credit"), userId: z.number().int().positive(), manualCredit: whalePayMoney, manualMode: z.enum(["add", "override"]), blocked: z.boolean(), reason: z.string().trim().min(3).max(500), requestKey: z.string().uuid() }),
+  z.object({ action: z.literal("review"), paymentId: z.string().min(1).max(100), approve: z.boolean(), note: z.string().trim().min(3).max(500) }),
+  z.object({ action: z.literal("cancel"), contractId: z.string().min(1).max(100), reason: z.string().trim().min(3).max(500) }),
+]);
+export const whalePayPaymentSchema = z.object({ installmentId: z.string().min(1).max(100), reference: z.string().trim().min(6).max(100) });
+
 export const positiveIdSchema = z.coerce.number().int().positive();
 
 export const adminListQuerySchema = z.object({
@@ -122,6 +155,7 @@ export const productSchema = z.object({
   isActive: z.boolean().optional(),
   isFeatured: z.boolean().optional(),
   isAvailable: z.boolean().optional(),
+  whalePayEligible: z.boolean().optional(),
   stockQuantity: z.coerce.number().int().min(0).optional(),
   stockStatus: z.string().trim().optional(),
   minOrder: z.coerce.number().int().min(1).optional(),
@@ -251,6 +285,7 @@ export const inPersonCustomerSchema = z.object({
 });
 
 export const inPersonOrderSchema = z.object({
+  ...whalePayCheckoutFields,
   customerUserId: z.coerce.number().int().positive().optional().nullable(),
   newCustomer: inPersonCustomerSchema.optional().nullable(),
   discountCode: z.string().trim().optional(),

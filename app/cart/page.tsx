@@ -1,9 +1,11 @@
 "use client";
 
+import { WhalePayPlanPicker } from "@/app/panel/whale-pay-shared";
+import { WhalePaySummary } from "@/app/design-system/components/commerce/whale-pay";
 import { CustomActionButton } from "@/app/design-system/components/ui/action";
 import { collectionCardClasses } from "@/app/design-system/variants/collection-card.variant";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { IoBagHandleOutline, IoCardOutline, IoTrashOutline } from "react-icons/io5";
@@ -64,6 +66,9 @@ export default function CartPage() {
   const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [shippingMethod, setShippingMethod] = useState<CheckoutOptions["shippingMethod"]>("pickup");
+  const quoteRequest = useRef(0);
+  const [whalePayPlanId, setWhalePayPlanId] = useState<string>();
+  const [requestKey, setRequestKey] = useState("");
   const [discountCode, setDiscountCode] = useState("");
   const [checkoutQuote, setCheckoutQuote] = useState<CheckoutQuote | null>(null);
   const [authUser, setAuthUser] = useState<AuthClientUser | null>(null);
@@ -170,8 +175,7 @@ export default function CartPage() {
     setIsCheckoutLoading(true);
     setCheckoutMessage("");
     try {
-      await persistCart(checkoutItems, savedProfile, { notify: false, throwOnError: true });
-      const nextItems = await checkoutCart(savedProfile, { shippingMethod, discountCode });
+      const nextItems = await checkoutCart(savedProfile, { shippingMethod, discountCode, whalePayPlanId, requestKey: requestKey || undefined, whalePayConfirmation: checkoutQuote?.whalePay?.confirmationToken });
       purchasedItems.forEach((item) => {
         if (item.productId) {
           localStorage.setItem(`purchased:${item.productId}`, "1");
@@ -179,6 +183,11 @@ export default function CartPage() {
       });
       setItems(nextItems);
       setIsCheckoutModalOpen(false);
+      if (whalePayPlanId) {
+        setCheckoutMessage("خرید وال‌پی ثبت شد. پرداخت اولیه و اقساط را از بخش وال‌پی در حساب کاربری پیگیری کنید.");
+        startRouteLoading();
+        router.push("/panel/user?tab=whalePay");
+      }
     } catch (error) {
       setCheckoutMessage(error instanceof Error ? error.message : "پرداخت ناموفق بود.");
     } finally {
@@ -188,21 +197,26 @@ export default function CartPage() {
 
   const requestCheckoutQuote = async (
     nextShippingMethod = shippingMethod,
-    nextDiscountCode = discountCode
+    nextDiscountCode = discountCode,
+    nextPlanId: string | null = whalePayPlanId ?? null
   ) => {
+    const currentRequest = ++quoteRequest.current;
+    setCheckoutQuote(null);
     setIsCheckoutLoading(true);
     setCheckoutMessage("");
     try {
       const quote = await getCheckoutQuote({
         shippingMethod: nextShippingMethod,
         discountCode: nextDiscountCode,
+        whalePayPlanId: nextPlanId ?? undefined, requestKey: requestKey || undefined,
       });
-      setCheckoutQuote(quote);
+      if (currentRequest === quoteRequest.current) setCheckoutQuote(quote);
     } catch (error) {
+      if (currentRequest !== quoteRequest.current) return;
       setCheckoutQuote(null);
       setCheckoutMessage(error instanceof Error ? error.message : "استعلام مبلغ پرداخت انجام نشد.");
     } finally {
-      setIsCheckoutLoading(false);
+      if (currentRequest === quoteRequest.current) setIsCheckoutLoading(false);
     }
   };
 
@@ -214,6 +228,8 @@ export default function CartPage() {
       await persistCart(checkoutItems, savedProfile, { notify: false, throwOnError: true });
       const quote = await getCheckoutQuote({ shippingMethod: "pickup", discountCode: "" });
       setShippingMethod("pickup");
+      setWhalePayPlanId(undefined);
+      setRequestKey(crypto.randomUUID());
       setDiscountCode("");
       setCheckoutQuote(quote);
       setIsCheckoutModalOpen(true);
@@ -491,6 +507,8 @@ export default function CartPage() {
             </div>
 
 
+            <WhalePayPlanPicker value={whalePayPlanId} onChange={id => { setWhalePayPlanId(id); setCheckoutQuote(null); void requestCheckoutQuote(shippingMethod, discountCode, id ?? null); }} />
+            {checkoutQuote?.whalePay ? <WhalePaySummary quote={checkoutQuote.whalePay} /> : null}
             {checkoutQuote ? (
               <div className="flex flex-col gap-2 border-t border-primary-border pt-3">
                 <div className="flex items-center justify-between gap-3"><span className="text-sm text-secondary-text">مبلغ کالاها</span><span className="text-sm font-bold">{formatPrice(checkoutQuote.subtotal)}</span></div>

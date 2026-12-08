@@ -30,8 +30,119 @@ model User {
   walletTransactions WalletTransaction[]
   notifications      Notification[]
   pushSubscriptions  PushSubscription[]
+  whalePayAccount    WhalePayAccount?
 
   @@map("users")
+}
+
+model WhalePaySetting {
+  id Int @id @default(1)
+  enabled Boolean @default(false)
+  paymentInstructions String @default("")
+  updatedAt DateTime @updatedAt
+}
+
+model WhalePayPlan {
+  id String @id @default(cuid())
+  name String
+  active Boolean @default(true)
+  allProducts Boolean @default(true)
+  productIds Int[] @default([])
+  installmentCount Int @default(4)
+  firstPaymentAtCheckout Boolean @default(true)
+  intervalDays Int @default(30)
+  dueDay Int?
+  minimumAmount Int @default(1)
+  maximumAmount Int @default(2000000000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WhalePayCreditRule {
+  id String @id @default(cuid())
+  name String
+  active Boolean @default(true)
+  baseCredit Int @default(0)
+  purchaseCountStep Int @default(1)
+  creditPerCountStep Int @default(0)
+  purchaseAmountStep Int @default(1)
+  creditPerAmountStep Int @default(0)
+  maximumCredit Int @default(2000000000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WhalePayAccount {
+  userId Int @id
+  manualCredit Int @default(0)
+  manualMode String @default("add")
+  blocked Boolean @default(false)
+  outstanding Int @default(0)
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  contracts WhalePayContract[]
+  ledger WhalePayLedger[]
+}
+
+model WhalePayContract {
+  id String @id @default(cuid())
+  userId Int
+  orderId String @unique
+  requestKey String
+  status String @default("awaiting_payment")
+  planSnapshot Json
+  principal Int
+  upfrontAmount Int
+  outstanding Int
+  cancelledAt DateTime?
+  createdAt DateTime @default(now())
+  account WhalePayAccount @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  installments WhalePayInstallment[]
+  @@unique([userId, requestKey])
+  @@index([userId, createdAt])
+}
+
+model WhalePayInstallment {
+  id String @id @default(cuid())
+  contractId String
+  sequence Int
+  amount Int
+  principalAmount Int
+  dueAt DateTime
+  paidAt DateTime?
+  cancelledAt DateTime?
+  contract WhalePayContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  payments WhalePayPayment[]
+  @@unique([contractId, sequence])
+  @@index([dueAt, paidAt, cancelledAt])
+}
+
+model WhalePayPayment {
+  id String @id @default(cuid())
+  installmentId String
+  reference String @unique
+  status String @default("pending")
+  submittedBy Int
+  reviewedBy Int?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  installment WhalePayInstallment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+  @@index([status, createdAt])
+}
+
+model WhalePayLedger {
+  id String @id @default(cuid())
+  userId Int
+  actorId Int?
+  type String
+  amount Int
+  reference String @unique
+  details Json
+  createdAt DateTime @default(now())
+  account WhalePayAccount @relation(fields: [userId], references: [userId], onDelete: Restrict)
+  @@index([userId, createdAt])
 }
 
 model NotificationRule {
@@ -184,6 +295,7 @@ model CustomerProfile {
 
 model Product {
   id              Int        @id @default(autoincrement())
+  whalePayEligible Boolean   @default(true)
   showcaseId      String?
   showcase        Showcase?  @relation(fields: [showcaseId], references: [id])
   showcaseIds     Json?
@@ -370,6 +482,7 @@ model CartItem {
 
 model Order {
   id                String      @id @default(cuid())
+  whalePayContract  WhalePayContract?
   userId            Int?
   profileId         String?
   orderType         String      @default("online")

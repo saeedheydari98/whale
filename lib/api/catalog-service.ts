@@ -77,6 +77,7 @@ export function normalizeProductData(data: any) {
     isActive: data.isActive ?? data.active ?? true,
     isFeatured: data.isFeatured ?? false,
     isAvailable: data.isAvailable ?? stockQuantity > 0,
+    whalePayEligible: data.whalePayEligible !== false,
     stockQuantity,
     stockStatus: data.stockStatus || (stockQuantity > 0 ? "in_stock" : "out_of_stock"),
     minOrder: data.minOrder ?? 1,
@@ -159,6 +160,7 @@ export function normalizeProductPatchData(data: Record<string, unknown>): Prisma
   if (hasOwn(data, "isActive") && !hasOwn(data, "active")) patch.active = Boolean(data.isActive);
   if (hasOwn(data, "isFeatured")) patch.isFeatured = Boolean(data.isFeatured);
   if (hasOwn(data, "isAvailable")) patch.isAvailable = Boolean(data.isAvailable);
+  if (hasOwn(data, "whalePayEligible")) patch.whalePayEligible = Boolean(data.whalePayEligible);
   if (hasOwn(data, "stockQuantity")) patch.stockQuantity = Math.max(0, Math.round(Number(data.stockQuantity)));
   if (hasOwn(data, "stockStatus")) patch.stockStatus = String(data.stockStatus ?? "").trim();
   if (hasOwn(data, "minOrder")) patch.minOrder = Math.max(1, Math.round(Number(data.minOrder)));

@@ -101,11 +101,15 @@ class CartApiError extends Error {
 }
 
 export type CheckoutOptions = {
+  whalePayPlanId?: string;
+  whalePayConfirmation?: string;
+  requestKey?: string;
   shippingMethod: "pickup" | "post";
   discountCode?: string;
 };
 
 export type CheckoutQuote = {
+  whalePay?: import("./whale-pay").WhalePayQuote;
   subtotal: number;
   discountAmount: number;
   walletAmount: number;

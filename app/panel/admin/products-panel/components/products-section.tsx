@@ -34,7 +34,7 @@ type ProductsSectionProps = {
   onNeedAllItems?: () => void;
 };
 
-const loadingProduct: ProductForm = {
+const loadingProduct: ProductForm = { whalePayEligible: true,
   id: "loading-product", showcaseId: "", showcaseIds: [], title: "محصول", description: "", slug: "loading-product",
   price: "0", originalPrice: "", discountPrice: "", discountPercent: "", imageUrl: "", images: [], videoUrl: "",
   badge: "", ctaLabel: "", ctaHref: "", active: true, isActive: true, isFeatured: false, isAvailable: true,

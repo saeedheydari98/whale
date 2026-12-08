@@ -1,4 +1,6 @@
 import { Prisma } from "@prisma/client";
+import { quoteWhalePay, reserveWhalePay, whalePayTransaction } from "./whale-pay-service";
+import type { WhalePayQuote } from "@/lib/whale-pay";
 import { prisma } from "@/lib/prisma";
 import { runDiscountRules } from "@/lib/api/discount-service";
 import { EMAIL_PATTERN, PERSIAN_NAME_PATTERN, PHONE_PATTERN } from "@/lib/validation-patterns";
@@ -25,6 +27,9 @@ export type InPersonCustomerInput = {
 };
 
 export type InPersonOrderRequest = {
+  whalePayPlanId?: string;
+  whalePayConfirmation?: string;
+  requestKey?: string;
   /** Optional registered customer. When omitted the order is recorded as a walk-in sale. */
   customerUserId?: number | null;
   /** Creates the customer account while the order is placed. */
@@ -36,6 +41,7 @@ export type InPersonOrderRequest = {
 };
 
 export type InPersonOrderQuote = {
+  whalePay?: WhalePayQuote;
   subtotal: number;
   discountAmount: number;
   walletAmount: number;
@@ -199,6 +205,9 @@ async function buildInPersonPlan(
     postalShippingFee: settings.postalShippingFee,
   });
 
+  if (input.whalePayPlanId && (!customerId || input.newCustomer)) throw new CheckoutError("برای وال‌پی ابتدا حساب مشتری را ثبت و انتخاب کنید.", 422);
+  const whalePay = input.whalePayPlanId ? await quoteWhalePay(db, { userId: customerId!, planId: input.whalePayPlanId, lines: resolvedLines, subtotal, ...totals }) : undefined;
+  if (whalePay) totals.cashbackEarned = 0;
   return {
     customerId,
     profileId: profileId ?? profile?.id ?? null,
@@ -210,6 +219,7 @@ async function buildInPersonPlan(
     productUpdates: updates,
     subtotal,
     quote: {
+      ...(whalePay ? { whalePay } : {}),
       subtotal,
       discountAmount: totals.discountAmount,
       walletAmount: totals.walletAmount,
@@ -231,9 +241,18 @@ export async function quoteInPersonOrder(input: InPersonOrderRequest) {
 }
 
 export async function completeInPersonOrder(input: InPersonOrderRequest) {
-  const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+  const result = await whalePayTransaction(async (tx: Prisma.TransactionClient) => {
+    if (input.whalePayPlanId && (!input.requestKey || !input.customerUserId)) throw new CheckoutError("شناسه درخواست و حساب مشتری لازم است.", 422);
+    if (input.whalePayPlanId && input.requestKey && input.customerUserId) {
+      const previous = await tx.whalePayContract.findUnique({ where: { userId_requestKey: { userId: input.customerUserId, requestKey: input.requestKey } } });
+      if (previous) {
+        if ((previous.planSnapshot as unknown as WhalePayQuote).confirmationToken !== input.whalePayConfirmation) throw new CheckoutError("شناسه درخواست متعلق به خرید دیگری است.", 409);
+        return { orderId: previous.orderId, customerId: previous.userId };
+      }
+    }
     const plan = await buildInPersonPlan(tx, input, { createCustomer: true });
     const { customerId, profileId, discount, lines, productUpdates, quote } = plan;
+    if (quote.whalePay && quote.whalePay.confirmationToken !== input.whalePayConfirmation) throw new CheckoutError("مبلغ یا شرایط تغییر کرده است؛ پیش‌نمایش اقساط را دوباره دریافت کنید.", 409);
 
     if (discount && customerId) await claimDiscountCode(tx, discount, customerId);
     if (customerId) await debitWallet(tx, customerId, quote.walletAmount);
@@ -256,6 +275,7 @@ export async function completeInPersonOrder(input: InPersonOrderRequest) {
       lines,
     });
 
+    if (quote.whalePay) await reserveWhalePay(tx, { userId: customerId!, orderId: order.id, requestKey: input.requestKey!, quote: quote.whalePay });
     if (customerId) {
       await createWalletTransactions(tx, [
         ...(quote.walletAmount > 0 ? [{ userId: customerId, orderId: order.id, amount: -quote.walletAmount, type: "purchase" }] : []),
@@ -265,7 +285,7 @@ export async function completeInPersonOrder(input: InPersonOrderRequest) {
     }
 
     return { orderId: order.id, quote, customerId: plan.createdCustomerId ?? customerId };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15_000 });
+  });
 
   const discountRuleUserId = result.customerId ?? (input.customerUserId ? Number(input.customerUserId) : null);
   if (discountRuleUserId) {

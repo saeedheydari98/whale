@@ -38,6 +38,7 @@ export type ProductRecord = {
   isActive?: boolean;
   isFeatured?: boolean;
   isAvailable?: boolean;
+  whalePayEligible?: boolean;
   stockQuantity?: number | string;
   stockStatus?: string;
   minOrder?: number | string;
@@ -468,6 +469,7 @@ function normalizeProductRecord(product: ProductRecord, fallbackOrder: number): 
     active: product.active !== false && product.isActive !== false,
     isActive: product.isActive !== false && product.active !== false,
     isFeatured: product.isFeatured === true,
+    whalePayEligible: product.whalePayEligible !== false,
     isAvailable: product.isAvailable !== false && stockQuantity > 0,
     stockQuantity,
     stockStatus: String(product.stockStatus ?? (stockQuantity > 0 ? "in_stock" : "out_of_stock")),

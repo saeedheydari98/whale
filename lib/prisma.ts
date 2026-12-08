@@ -5,7 +5,7 @@ import { Pool, neonConfig } from "@neondatabase/serverless";
 import WebSocket from "ws";
 import { runtimeEnv } from "@/lib/env";
 
-const PRISMA_SCHEMA_VERSION = "neon-fetch-rhel-engine-notifications-v2";
+const PRISMA_SCHEMA_VERSION = "whale-pay-v1";
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
   prismaSchemaVersion?: string;

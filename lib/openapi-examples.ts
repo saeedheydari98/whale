@@ -64,6 +64,14 @@ const errorCodes: Record<string, string> = {
 };
 
 const requestExamples: Record<string, Record<string, Value>> = {
+  quoteCart: {
+    ordinaryCheckout: { shippingMethod: "pickup" },
+    whalePay: { shippingMethod: "post", whalePayPlanId: "cm_whale_pay_1", requestKey: "a7e99574-b2f4-4c94-8d16-389a8388bd6b" },
+  },
+  checkoutCart: {
+    ordinaryCheckout: { shippingMethod: "pickup" },
+    whalePay: { shippingMethod: "post", whalePayPlanId: "cm_whale_pay_1", requestKey: "a7e99574-b2f4-4c94-8d16-389a8388bd6b", whalePayConfirmation: "a".repeat(64) },
+  },
   readNotifications: { one: { id: "notification-example-001" }, multiple: { ids: ["notification-example-001", "notification-example-002"] }, all: {} },
   updateNotificationRule: { run: { id: "rule-example-001", action: "run" }, enable: { id: "rule-example-001", action: "toggle", active: true }, disable: { id: "rule-example-001", action: "toggle", active: false } },
   createAdminDiscount: { createRule: schemaExamples.DiscountRuleInput, runRules: { action: "run_rules" }, issueManual: { action: "issue_manual", userId: 12, name: "تخفیف مشتری", discountType: "percentage", percent: 10, validDays: 30 } },

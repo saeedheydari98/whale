@@ -1070,11 +1070,12 @@ async function updateEntity(request: Request, context: Context, partial: boolean
 
       const existingOrder = await prisma.order.findUnique({
         where: { id: path[1] },
-        select: { fulfillmentStatus: true, trackingCode: true, shippedAt: true },
+        select: { status: true, fulfillmentStatus: true, trackingCode: true, shippedAt: true },
       });
       if (!existingOrder) return apiFail("سفارش پیدا نشد.", 404);
 
       const currentStatus = normalizeOrderStatus(existingOrder.fulfillmentStatus);
+      if (["awaiting_payment", "cancelled"].includes(existingOrder.status)) return apiFail("سفارش لغو شده یا پرداخت اولیه آن تأیید نشده است.", 409);
       const fulfillmentStatus = normalizeOrderStatus(requestedStatus);
       const allowedNextStatus = nextOrderStatus(currentStatus);
       if (fulfillmentStatus !== currentStatus && fulfillmentStatus !== allowedNextStatus) {
@@ -1086,8 +1087,8 @@ async function updateEntity(request: Request, context: Context, partial: boolean
 
       await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
         const statusChanged = fulfillmentStatus !== currentStatus;
-        await tx.order.update({
-          where: { id: path[1] },
+        const updated = await tx.order.updateMany({
+          where: { id: path[1], status: { notIn: ["awaiting_payment", "cancelled"] }, fulfillmentStatus: existingOrder.fulfillmentStatus },
           data: {
             fulfillmentStatus,
             trackingCode: trackingCode || existingOrder.trackingCode,
@@ -1096,6 +1097,7 @@ async function updateEntity(request: Request, context: Context, partial: boolean
               : existingOrder.shippedAt,
           },
         });
+        if (updated.count !== 1) throw new Error("Order state changed; refresh before retrying");
         if (statusChanged) {
           await tx.orderStatusEvent.create({
             data: { orderId: path[1], status: fulfillmentStatus },

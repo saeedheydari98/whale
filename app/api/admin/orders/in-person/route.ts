@@ -25,6 +25,9 @@ export async function POST(request: Request) {
       discountCode: parsed.data.discountCode,
       useWallet: parsed.data.useWallet === true,
       lines: parsed.data.lines,
+      whalePayPlanId: parsed.data.whalePayPlanId,
+      requestKey: parsed.data.requestKey,
+      whalePayConfirmation: parsed.data.whalePayConfirmation,
     });
     return apiOk({ order: result }, {
       status: 201,

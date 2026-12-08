@@ -81,6 +81,7 @@ export const createProduct = (): ProductForm => ({
   isActive: true,
   isFeatured: false,
   isAvailable: true,
+  whalePayEligible: true,
   stockQuantity: 0,
   stockStatus: "in_stock",
   minOrder: 1,

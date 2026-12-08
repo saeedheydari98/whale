@@ -45,6 +45,7 @@ export function OrderStatusTag({ status }: OrderStatusTagProps) {
 }
 
 export function OrderStatusTimeline({ status, history, createdAt }: OrderStatusTimelineProps) {
+  if (status === "cancelled") return <div className="flex flex-col gap-2"><OrderStatusTag status="cancelled" /><span>این سفارش لغو شده و برای ارسال آماده نمی‌شود.</span></div>;
   const currentIndex = orderStatusIndex(status);
   const datesByStatus = new Map<string, string>();
   for (const event of history ?? []) {
@@ -83,4 +84,9 @@ export function OrderStatusTimeline({ status, history, createdAt }: OrderStatusT
       })}
     </div>
   );
+}
+
+export function OrderPaymentStatus({ status }: { status?: string }) {
+  const label = status === "awaiting_payment" ? "در انتظار تأیید پرداخت اولیه وال‌پی" : status === "credit_active" ? "خرید اعتباری؛ اقساط در جریان" : status === "cancelled" ? "خرید لغوشده" : "پرداخت‌شده";
+  return <span className="text-xs text-secondary-text">{label}</span>;
 }

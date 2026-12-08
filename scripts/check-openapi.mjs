@@ -149,6 +149,8 @@ console.log(`Examples verified: ${exampleCount} parameter, request and response 
 const apiSchemas = load("lib/api/schemas.ts");
 const notificationSchemas = load("lib/notification-schemas.ts");
 const requestValidators = {
+  mutateWhalePay: apiSchemas.whalePayAdminSchema, submitWhalePayPayment: apiSchemas.whalePayPaymentSchema,
+  quoteCart: apiSchemas.whalePayCheckoutSchema, checkoutCart: apiSchemas.whalePayCheckoutSchema,
   requestOtp: apiSchemas.authOtpRequestSchema, verifyOtp: apiSchemas.authOtpVerifySchema,
   replaceProduct: apiSchemas.productSchema, createAdminProduct: apiSchemas.productSchema,
   createAdminBanner: apiSchemas.bannerSchema, createAdminShowcase: apiSchemas.showcaseSchema,

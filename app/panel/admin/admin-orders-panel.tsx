@@ -20,7 +20,7 @@ import { ImagePreview } from "@/app/design-system/components/ui/image-preview";
 import { AppImage } from "@/app/design-system/components/ui/app-image";
 import { CustomInput } from "@/app/design-system/components/ui/input";
 import { CustomModal } from "@/app/design-system/components/ui/modal";
-import { OrderStatusTag, OrderStatusTimeline } from "@/app/design-system/components/ui/order-status";
+import { OrderPaymentStatus, OrderStatusTag, OrderStatusTimeline } from "@/app/design-system/components/ui/order-status";
 import { formatPersianDate } from "@/lib/date-format";
 import { invalidateFetchCache } from "@/lib/fetch-json";
 import { nextOrderStatus, normalizeOrderStatus, ORDER_STATUS_LABELS, type OrderStatusEventRecord } from "@/lib/order-status";
@@ -192,7 +192,7 @@ export function AdminOrdersPanel({ totalCount, inPersonCount, productsCount, use
   }, [page.items]);
 
   const advanceOrder = async (order: AdminOrder) => {
-    const nextStatus = nextOrderStatus(order.fulfillmentStatus);
+    const nextStatus = order.status === "awaiting_payment" ? null : nextOrderStatus(order.fulfillmentStatus);
     if (!nextStatus) return;
     const trackingCode = (trackingDrafts[order.id] ?? "").trim();
     if (nextStatus === "shipped" && !trackingCode) {
@@ -367,7 +367,7 @@ function AdminOrderTableRow({ order, onViewDetails, isLoading = false }: {
         </span>
       </div>
       <div className="w-28 shrink-0">
-        <OrderStatusTag status={order.fulfillmentStatus} />
+        <OrderStatusTag status={order.fulfillmentStatus} /><OrderPaymentStatus status={order.status} />
       </div>
       <span className="w-32 shrink-0 truncate text-xs tabular-nums text-secondary-text">
         {formatPersianDate(order.createdAt)}
@@ -396,7 +396,7 @@ function AdminOrderDetailsModalContent({ order, trackingValue, saving, onPreview
   onAdvance: () => void;
   onClose: () => void;
 }) {
-  const nextStatus = nextOrderStatus(order.fulfillmentStatus);
+  const nextStatus = order.status === "awaiting_payment" ? null : nextOrderStatus(order.fulfillmentStatus);
 
   return (
     <div className="flex flex-col gap-3">
@@ -406,7 +406,7 @@ function AdminOrderDetailsModalContent({ order, trackingValue, saving, onPreview
           <span className="text-xs text-secondary-text">{order.id}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <OrderStatusTag status={order.fulfillmentStatus} />
+          <OrderStatusTag status={order.fulfillmentStatus} /><OrderPaymentStatus status={order.status} />
           <span className="text-xs text-secondary-text">{formatPersianDate(order.createdAt)}</span>
         </div>
       </div>

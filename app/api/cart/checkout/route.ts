@@ -1,3 +1,5 @@
+import { parseJsonBody } from "@/lib/api/validation";
+import { whalePayCheckoutSchema } from "@/lib/api/schemas";
 import { apiFail, apiOk, apiServerError } from "@/lib/api/response";
 import { requireUser } from "@/lib/api/auth";
 import { rateLimit } from "@/lib/api/rate-limit";
@@ -13,11 +15,16 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
 
   try {
-    const body = await request.json().catch(() => ({}));
+    const parsed = await parseJsonBody(request, whalePayCheckoutSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const result = await completeCheckout({
       userId: auth.user.id,
       shippingMethod: normalizeShippingMethod(body.shippingMethod),
       discountCode: body.discountCode,
+      whalePayPlanId: body.whalePayPlanId,
+      requestKey: body.requestKey,
+      whalePayConfirmation: body.whalePayConfirmation,
     });
     return apiOk({ checkout: result }, {
       message: "ORDER_CREATED",

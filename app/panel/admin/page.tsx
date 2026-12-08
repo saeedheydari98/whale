@@ -1,4 +1,5 @@
 "use client";
+import { AdminWhalePayPanel } from "./admin-whale-pay-panel";
 import { NotificationsPanel } from "@/app/panel/notifications-panel";
 
 import { useEffect, useState } from "react";
@@ -42,7 +43,7 @@ type AdminPanelUser = {
   role?: string | null;
 };
 
-type AdminPanelTab = "theme" | "security" | "orders" | "users" | "discounts" | "notifications" | AdminCatalogSection;
+type AdminPanelTab = "whalePay" | "theme" | "security" | "orders" | "users" | "discounts" | "notifications" | AdminCatalogSection;
 
 export default function AdminPanelPage() {
   const { data: appUserData, refresh: refreshAppUser } = useAppUser();
@@ -113,6 +114,7 @@ export default function AdminPanelPage() {
 
   const isSuperadmin = authUser?.role === "superadmin" && authUser?.username === SUPERADMIN_PHONE;
   const allTabs: Array<CustomTabItem<AdminPanelTab>> = [
+    { id: "whalePay", label: "وال‌پی", icon: <IoReceiptOutline /> },
     { id: "theme", label: "ظاهر", icon: <IoColorPaletteOutline /> },
     ...(isSuperadmin ? [{ id: "security" as const, label: "دسترسی‌ها", icon: <IoShieldCheckmarkOutline /> }] : []),
     { id: "products", label: "محصولات", icon: <IoCubeOutline /> },
@@ -150,6 +152,7 @@ export default function AdminPanelPage() {
           {tabs.length === 0 ? <div className="text-sm text-secondary-text">هنوز دسترسی بخشی برای شما تعیین نشده است.</div> : null}
           {activeTab === "theme" ? <AdminThemePanel /> : null}
           {activeTab === "security" && isSuperadmin ? <AdminSecurityPanel counts={structure?.accessRequests} usersCount={structure?.users} /> : null}
+          {activeTab === "whalePay" ? <AdminWhalePayPanel /> : null}
           {activeTab === "orders" ? (
             <AdminOrdersPanel
               totalCount={structure?.orders}
@@ -161,7 +164,7 @@ export default function AdminPanelPage() {
           {activeTab === "users" ? <AdminUsersPanel totalCount={structure?.users} /> : null}
           {activeTab === "notifications" ? <NotificationsPanel admin usersCount={structure?.users} /> : null}
           {activeTab === "discounts" ? <AdminDiscountsPanel totalUsersCount={structure?.users} rulesCount={structure?.discountRules} /> : null}
-          {activeTab && activeTab !== "theme" && activeTab !== "security" && activeTab !== "orders" && activeTab !== "users" && activeTab !== "discounts" && activeTab !== "notifications" ? (
+          {activeTab && activeTab !== "whalePay" && activeTab !== "theme" && activeTab !== "security" && activeTab !== "orders" && activeTab !== "users" && activeTab !== "discounts" && activeTab !== "notifications" ? (
             <AdminProductsPanel key={activeTab} section={activeTab} storefrontCounts={structure?.storefront} />
           ) : null}
         </div>

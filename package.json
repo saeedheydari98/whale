@@ -24,7 +24,9 @@
     "check:swagger": "node scripts/check-swagger-errors.mjs",
     "docker:up": "docker compose up --build -d",
     "docker:dev": "docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "check:whale-pay": "node scripts/check-whale-pay.mjs",
+    "check:whale-pay-browser": "node scripts/check-whale-pay-browser.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
